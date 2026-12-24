@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HELLDRIVE: VR</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#08070c;color:#f6f1e8;font:15px system-ui,sans-serif}
+canvas{display:block}
+#hud{position:fixed;inset:14px 14px auto;display:flex;justify-content:space-between;gap:10px;pointer-events:none;z-index:2;text-shadow:0 2px 8px #000}
+.panel{background:#100f18d9;border:1px solid #a34c50;padding:10px 13px;border-radius:10px;min-width:120px}
+#center{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:26px;color:#ffdb9a;pointer-events:none;text-shadow:0 2px 8px #000}
+#overlay{position:fixed;inset:0;z-index:4;display:grid;place-items:center;background:radial-gradient(ellipse,#38202beF,#08070cf7);padding:20px;text-align:center}
+#box{max-width:680px;max-height:88vh;overflow:auto;background:#15111b;border:1px solid #b85c5e;border-radius:18px;padding:28px;box-shadow:0 0 55px #e13b3828}
+h1{font-size:clamp(36px,8vw,62px);letter-spacing:4px;margin:0;color:#ff7568}
+p{line-height:1.55;color:#ddd2d1}
+button{background:#ff7568;color:#1b0b0b;border:0;border-radius:9px;padding:13px 19px;margin:7px;font-weight:900;font-size:15px;cursor:pointer}
+small{color:#b9adb5}
+.menuSection{border-top:1px solid #58323c;margin-top:14px;padding-top:12px;text-align:left}
+.menuGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}
+.menuGrid button{margin:0;padding:11px 7px;font-size:12px}
+.menuGrid .active{outline:2px solid #ffe0a0;background:#ffd08c}
+.menuGrid.modes{grid-template-columns:repeat(2,minmax(0,1fr))}
+.menuGrid .mode{background:#6d435d;color:#fff}
+.menuGrid .wide{width:100%;margin:5px 0}
+@media(max-width:560px){.menuGrid{grid-template-columns:1fr}.menuGrid.modes{grid-template-columns:1fr}}
+#crosshair{position:fixed;left:50%;top:50%;width:14px;height:14px;transform:translate(-50%,-50%);pointer-events:none;z-index:1}
+#crosshair:before,#crosshair:after{content:"";position:absolute;background:#ffe7d0}
+#crosshair:before{width:14px;height:2px;top:6px}#crosshair:after{height:14px;width:2px;left:6px}
+#mobile{position:fixed;bottom:18px;left:18px;z-index:3;display:none;gap:6px}
+#mobile button{opacity:.75;padding:16px}
+#tutorialOverlay{position:fixed;inset:0;z-index:6;display:none;place-items:center;background:#08070cf2;padding:18px}
+#tutorialBox{width:min(760px,94vw);max-height:88vh;overflow:auto;background:#15111b;border:1px solid #b85c5e;border-radius:16px;padding:22px;text-align:left}
+#tutorialBox h2{color:#ff9b83;margin:0 0 10px}
+#tutorialBox h3{color:#ffd08c;margin:16px 0 5px}
+#tutorialBox p,#tutorialBox li{color:#ddd2d1;line-height:1.5}
+.controlGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.controlCard{background:#211923;border:1px solid #51333f;border-radius:10px;padding:12px}
+@media(max-width:600px){.controlGrid{grid-template-columns:1fr}}
+@media(pointer:coarse){#mobile{display:flex}}
+ 
+#box.results{width:min(900px,94vw);max-height:88vh;overflow:auto;text-align:left;background:#0b0b0e;border:1px solid #8d3430;padding:0;box-shadow:0 0 35px #000}
+.resultTop{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:18px 24px;background:linear-gradient(100deg,#311313,#141116 65%);border-bottom:2px solid #a63e32}
+.resultTop h1{font-size:clamp(25px,5vw,48px);letter-spacing:3px;margin:0;color:#f2e8df}
+.resultTop .stamp{font-size:clamp(58px,12vw,112px);font-weight:1000;line-height:.9;color:#ff725d;text-shadow:4px 4px #4b1718}
+.resultBody{display:grid;grid-template-columns:1.15fr .85fr;gap:0}
+.resultStats{padding:20px 24px;border-right:1px solid #513033}
+.resultStats h3,.resultGrade h3{color:#ff9a78;letter-spacing:2px;margin:0 0 12px}
+.resultRow{display:flex;justify-content:space-between;border-bottom:1px solid #38272b;padding:9px 0;color:#ddd}
+.resultRow b{color:#fff;font-variant-numeric:tabular-nums}
+.resultGrade{padding:20px 24px;background:#141116}
+.gradeLine{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #38272b;color:#d9c9c7}
+.gradeLine b{color:#ffb18d}
+.resultFoot{padding:16px 24px;display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;border-top:1px solid #513033}
+.resultFoot button{padding:12px 18px}
+@media(max-width:620px){.resultBody{grid-template-columns:1fr}.resultStats{border-right:0;border-bottom:1px solid #513033}}
+</style></head><body>
+<div id="hud">
+ <div class="panel">VITALITY <b id="hp">100</b><br>ARMOR <b id="armor">50</b><br><small id="weapon">CINDER PISTOL</small></div>
+ <div class="panel" style="text-align:right">STYLE <b id="style">D</b><br>SCORE <b id="score">0</b><br>WAVE <b id="wave">1</b></div>
+</div>
+<div id="crosshair"></div><div id="center"></div><div id="bossHud" style="display:none;position:fixed;left:50%;bottom:7%;transform:translateX(-50%);width:min(440px,76vw);z-index:3;text-align:center;color:#ffe0c7;text-shadow:0 2px 8px #000;font-weight:900;letter-spacing:2px"><div id="bossName"></div><div style="height:12px;background:#24131a;border:1px solid #ff796c;margin-top:6px"><div id="bossHealth" style="height:100%;width:100%;background:linear-gradient(90deg,#a31e2c,#ff7759)"></div></div></div>
+<div id="mobile"><button id="left">◀</button><button id="forward">▲</button><button id="right">▶</button><button id="fire">FIRE</button></div>
+<div id="overlay"><div id="box">
+<h1>HELLDRIVE</h1><h2>VR COMBAT SIMULATOR</h2>
+<p>Choose a destination. Built for headset play, with desktop fallback.</p>
+<div class="menuSection"><b>CAMPAIGN · SELECT A LAYER</b><div class="menuGrid">
+<button class="layer active" data-layer="0">I · THE FURNACE</button>
+<button class="layer" data-layer="1">II · GLASS ABYSS</button>
+<button class="layer" data-layer="2">III · NULL CATHEDRAL</button>
+</div><div id="levels" class="menuGrid">
+<button class="level active" data-level="1">01 · IGNITION</button>
+<button class="level" data-level="2">02 · PRESSURE</button>
+<button class="level" data-level="3">03 · MELTDOWN</button>
+</div><button id="campaign" class="wide">PLAY CAMPAIGN LEVEL</button><button id="secret" class="wide" style="background:#57304f;color:#ffe0b0">⟡ HIDDEN ENCOUNTER · SECRET BOSS</button></div>
+<div class="menuGrid modes">
+<button id="cyber" class="mode">CYBER GRIND<br><small>Endless escalating arena</small></button>
+<button id="sandbox" class="mode">SANDBOX<br><small>Free movement & test range</small></button>
+</div>
+<div class="menuGrid"><button id="start">PLAY SELECTED MODE</button><button id="vr">ENTER VR · SELECTED MODE</button></div>
+<button id="tutorialBtn" class="wide">HOW TO PLAY · CONTROLS TUTORIAL</button>
+<p id="menuStatus"><small>VR requires a WebXR browser over HTTPS or localhost.</small></p>
+</div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x100b13);scene.fog=new THREE.Fog(0x100b13,20,62);
+const camera=new THREE.PerspectiveCamera(78,innerWidth/innerHeight,.1,120);camera.position.set(0,1.7,8);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.xr.enabled=true;renderer.shadowMap.enabled=true;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xb9a2c4,0x25121a,1.8));
+const key=new THREE.DirectionalLight(0xffc5a0,2.5);key.position.set(-5,12,5);key.castShadow=true;scene.add(key);
+const red=new THREE.PointLight(0xff382d,16,28);red.position.set(0,5,0);scene.add(red);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(70,70),new THREE.MeshStandardMaterial({color:0x24202a,roughness:.8,metalness:.25}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(70,35,0x853b42,0x392b3a);grid.position.y=.015;scene.add(grid);
+const mat=(color,emissive=0x000000)=>new THREE.MeshStandardMaterial({color,emissive,roughness:.55,metalness:.35});
+const obstacles=[];
+for(let i=0;i<18;i++){let a=i/18*Math.PI*2,r=13+(i%3);let h=2.5+(i%4)*.65;let o=new THREE.Mesh(new THREE.BoxGeometry(1.5,h,1.5),mat(0x39303d,0x170a13));o.position.set(Math.cos(a)*r,h/2,Math.sin(a)*r);o.castShadow=true;o.receiveShadow=true;scene.add(o);obstacles.push(o);
+let strip=new THREE.Mesh(new THREE.BoxGeometry(1.55,.08,1.55),mat(0xff5649,0x9b211b));strip.position.set(o.position.x,h+.05,o.position.z);scene.add(strip);}
+for(let i=0;i<8;i++){let bar=new THREE.Mesh(new THREE.BoxGeometry(5,.18,.25),mat(0x8e333c,0xff281d));bar.position.set((i%4-1.5)*8,5+(i%2)*2,-12-Math.floor(i/4)*7);scene.add(bar);}
+const gun=new THREE.Group();const body=new THREE.Mesh(new THREE.BoxGeometry(.22,.18,.62),mat(0x55505d));body.position.z=-.28;gun.add(body);const barrel=new THREE.Mesh(new THREE.CylinderGeometry(.065,.08,.35,12),mat(0xff755f,0x701b19));barrel.rotation.x=Math.PI/2;barrel.position.set(0,.02,-.62);gun.add(barrel);gun.position.set(.34,-.28,-.65);camera.add(gun);scene.add(camera);
+const enemies=[],shots=[],hostileShots=[],effects=[];let hp=100,armor=50,score=0,wave=1,combo=0,lastKill=0,weapon=0,playing=false,gameOver=false,keys={},yaw=0,pitch=0,drag=false,lx=0,ly=0,velocityY=0,onGround=true,dashUntil=0,nextShot=0;
+let dashReady=true,slamActive=false,slamBounced=false,slideUntil=0,wallJumpLock=0,lastGroundY=1.7;
+let gameMode='campaign',selectedGameMode='campaign',selectedLayer=0,selectedLevel=1,levelWaves=3,clearedWaves=0,spawnClock=0;
+const ui=id=>document.getElementById(id);function hud(){ui('hp').textContent=Math.max(0,Math.ceil(hp));ui('armor').textContent=Math.max(0,Math.ceil(armor));ui('score').textContent=score;ui('wave').textContent=wave;if(!window.siphonLabelUntil||performance.now()>window.siphonLabelUntil)ui('style').textContent=combo>8?'SS':combo>5?'S':combo>2?'A':'D';ui('weapon').textContent=weapon?'ARC REVOLVER':'CINDER PISTOL';}
+function spawnEnemy(forceType){
+ const a=Math.random()*Math.PI*2,r=11+Math.random()*5;
+ const pool=['runner','runner','shooter','drone','brute','stalker','sentinel','core','heavy'];
+ const type=forceType||pool[Math.min(pool.length-1,Math.floor(Math.random()*pool.length))];
+ const g=new THREE.Group();let hpMax=3,speed=2.2,heavy=false,body,accent=0xff5748;
+ const add=(geo,color,glow=color,pos=[0,0,0])=>{const m=new THREE.Mesh(geo,mat(color,glow));m.position.set(...pos);g.add(m);return m;};
+ if(type==='runner'){
+  hpMax=3;speed=3.25;accent=0xff744c;
+  add(new THREE.ConeGeometry(.42,1.15,5),0x633b43,0x9b241e,[0,.62,0]).rotation.x=Math.PI;
+  add(new THREE.SphereGeometry(.22,10,8),0xffc18a,0xff3b20,[0,.82,-.27]);
+  add(new THREE.BoxGeometry(.18,.55,.2),0x382d3c,0x5c1824,[-.28,.25,0]);
+  add(new THREE.BoxGeometry(.18,.55,.2),0x382d3c,0x5c1824,[.28,.25,0]);
+ }else if(type==='shooter'){
+  hpMax=4;speed=1.15;accent=0xffb05b;
+  add(new THREE.OctahedronGeometry(.58,0),0x4b5267,0x1c7fa5);
+  add(new THREE.CylinderGeometry(.13,.18,.65,8),0x858b9a,0xff8b38,[0,0,-.48]).rotation.x=Math.PI/2;
+  add(new THREE.SphereGeometry(.16,10,8),0xffc987,0xff762d,[0,.1,-.35]);
+ }else if(type==='drone'){
+  hpMax=3;speed=2.0;accent=0x65dfff;
+  add(new THREE.SphereGeometry(.42,12,10),0x344d65,0x087cae);
+  add(new THREE.TorusGeometry(.72,.055,6,20),0x54cfff,0x087cae).rotation.x=Math.PI/2;
+  for(let k=0;k<3;k++){let ang=k*Math.PI*2/3;add(new THREE.BoxGeometry(.16,.12,.72),0x687b8b,0x168cc8,[Math.cos(ang)*.52,.04,Math.sin(ang)*.52]).rotation.y=ang;}
+  add(new THREE.SphereGeometry(.12,8,8),0xc6f8ff,0x36dfff,[0,0,-.35]);
+ }else if(type==='brute'||type==='heavy'){
+  hpMax=type==='brute'?8:6;speed=.9;heavy=true;accent=0xff5147;
+  add(new THREE.BoxGeometry(1.05,1.25,.82),0x63323d,0x771b2b,[0,.68,0]);
+  add(new THREE.IcosahedronGeometry(.48,1),0x873c49,0x9b1e2b,[0,1.45,0]);
+  add(new THREE.BoxGeometry(.35,.9,.38),0x4b303b,0x701b29,[-.72,.65,0]);
+  add(new THREE.BoxGeometry(.35,.9,.38),0x4b303b,0x701b29,[.72,.65,0]);
+  add(new THREE.SphereGeometry(.17,10,8),0xffd0a0,0xff301b,[0,1.48,-.42]);
+ }else if(type==='stalker'){
+  hpMax=4;speed=2.6;accent=0xb78aff;
+  add(new THREE.TetrahedronGeometry(.62,0),0x443653,0x6c39a5,[0,.65,0]);
+  add(new THREE.SphereGeometry(.18,10,8),0xe4caff,0x9e52ff,[0,.7,-.4]);
+  for(let k=0;k<4;k++){let side=k%2?1:-1;let z=k<2?-.2:.25;add(new THREE.ConeGeometry(.12,.8,5),0x393047,0x713ca0,[side*.42,.25,z]).rotation.z=side*.6;}
+ }else if(type==='sentinel'){
+  hpMax=7;speed=1.35;heavy=true;accent=0x63d7ff;
+  add(new THREE.BoxGeometry(.9,.9,.65),0x35485a,0x155b83);
+  add(new THREE.TorusGeometry(.65,.07,8,20),0x61dfff,0x168ac0).rotation.x=Math.PI/2;
+  add(new THREE.BoxGeometry(.22,.8,.22),0x6a7f91,0x178bbd,[-.62,0,0]);
+  add(new THREE.BoxGeometry(.22,.8,.22),0x6a7f91,0x178bbd,[.62,0,0]);
+  add(new THREE.SphereGeometry(.2,12,8),0xd5faff,0x38dfff,[0,.08,-.38]);
+ }else{
+  hpMax=type==='heavy'?5:2;speed=type==='heavy'?1.3:2.1;heavy=type==='heavy';accent=0xff5c4f;
+  add(new THREE.IcosahedronGeometry(heavy?.7:.48,1),heavy?0x9b334a:0x6c526c,heavy?0x5d101f:0x2c142c);
+  add(new THREE.SphereGeometry(.13,12,8),0xffd2a0,0xff4b22,[0,.12,-.4]);
+  add(new THREE.TorusGeometry(heavy?.85:.6,.055,8,24),0xff5c4f,0x7d1a22).rotation.x=Math.PI/2;
+ }
+ g.position.set(Math.cos(a)*r,type==='drone'?2.8:1.0,Math.sin(a)*r);scene.add(g);
+ enemies.push({g,type,hp:hpMax,max:hpMax,speed,heavy,hit:0,accent,nextShot:performance.now()+900+Math.random()*1200,lungeAt:0,lungeDir:new THREE.Vector3()});
+}
+function spawnSecretBoss(){
+ const defs=[
+  {name:'THE FURNACE WARDEN',shape:'furnace',hp:34,color:0xb33c32,glow:0xff3b24},
+  {name:'THE DROWNED ORACLE',shape:'oracle',hp:38,color:0x315f77,glow:0x36d9ff},
+  {name:'THE NULL REGENT',shape:'regent',hp:44,color:0x54366f,glow:0xb56bff}
+ ];
+ const def=defs[selectedLayer],g=new THREE.Group();
+ const add=(geo,c,e=c,pos=[0,0,0])=>{const m=new THREE.Mesh(geo,mat(c,e));m.position.set(...pos);g.add(m);return m;};
+ if(def.shape==='furnace'){
+  add(new THREE.DodecahedronGeometry(1.25,1),def.color,def.glow,[0,1.6,0]);
+  add(new THREE.TorusGeometry(1.65,.13,10,36),0xff9a56,0xff3b20,[0,1.6,0]).rotation.x=Math.PI/2;
+  add(new THREE.BoxGeometry(.5,1.4,.5),0x63303a,0x8d171b,[-1.25,1.1,0]);
+  add(new THREE.BoxGeometry(.5,1.4,.5),0x63303a,0x8d171b,[1.25,1.1,0]);
+ }else if(def.shape==='oracle'){
+  add(new THREE.OctahedronGeometry(1.3,1),def.color,def.glow,[0,1.8,0]);
+  for(let i=0;i<3;i++){const ring=add(new THREE.TorusGeometry(1.35+i*.27,.055,8,32),0x76dfff,0x168bb5,[0,1.8,0]);ring.rotation.set(i*.7,0,i*.45);}
+  add(new THREE.SphereGeometry(.28,12,10),0xd9ffff,0x5cecff,[0,1.8,-1.05]);
+ }else{
+  add(new THREE.IcosahedronGeometry(1.4,1),def.color,def.glow,[0,1.9,0]);
+  for(let i=0;i<4;i++){const shard=add(new THREE.ConeGeometry(.28,1.5,5),0x30233e,0x8d4bd0,[Math.cos(i*Math.PI/2)*1.35,1.5,Math.sin(i*Math.PI/2)*1.35]);shard.rotation.z=Math.PI/2;}
+  add(new THREE.SphereGeometry(.3,12,10),0xf4dcff,0xb56bff,[0,1.9,-1.15]);
+ }
+ g.position.set(0,0,-11);scene.add(g);
+ enemies.push({g,type:'boss',name:def.name,hp:def.hp,max:def.hp,speed:1.4,heavy:true,hit:0,accent:def.glow,nextShot:performance.now()+1000,lastHit:0,phase:0});
+ ui('bossName').textContent=def.name;ui('bossHealth').style.width='100%';ui('bossHud').style.display='block';
+ ui('center').textContent='SECRET SIGNAL DETECTED';
+ setTimeout(()=>{if(ui('center').textContent==='SECRET SIGNAL DETECTED')ui('center').textContent='';},2200);
+}
+function waveStart(){
+ if(gameMode==='sandbox'){hud();return;}
+ if(gameMode==='secret'){spawnSecretBoss();hud();return;}
+ const count=gameMode==='cyber'?Math.min(4+wave*2,26):4+wave*2;
+ for(let i=0;i<count;i++)spawnEnemy();
+ hud();
+}
+function showMenu(message=''){
+ playing=false;gameOver=false;renderer.setAnimationLoop(null);ui('overlay').style.display='grid';
+ ui('menuStatus').innerHTML='<small>'+message+'</small>';
+}
+function refreshLevels(){
+ const names=[['01 · IGNITION','02 · PRESSURE','03 · MELTDOWN'],['01 · MIRROR RUN','02 · DEEP CURRENT','03 · SHATTERPOINT'],['01 · VESPER','02 · BLACK CHOIR','03 · NULL ASCENT']];
+ ui('levels').innerHTML=names[selectedLayer].map((n,i)=>`<button class="level ${selectedLevel===i+1?'active':''}" data-level="${i+1}">${n}</button>`).join('');
+}
+function launch(mode='campaign'){
+ gameMode=mode;ui('bossHud').style.display='none';ui('center').textContent='';ui('overlay').style.display='none';playing=true;gameOver=false;wave=1;clearedWaves=0;spawnClock=0;
+ hp=100;armor=50;score=0;combo=0;enemies.forEach(e=>scene.remove(e.g));enemies.length=0;hostileShots.forEach(s=>scene.remove(s.m));hostileShots.length=0;
+ shots.forEach(x=>scene.remove(x.m));shots.length=0;
+ camera.position.set(0,1.7,8);velocityY=0;onGround=true;slamActive=false;dashReady=true;
+ if(mode==='sandbox'){ui('wave').textContent='FREE';}
+ waveStart();renderer.setAnimationLoop(tick);
+}
+function start(){launch('campaign');}
+function rankForRun(){
+ if(score>=5000&&combo>=8)return ['S','OVERDRIVE'];
+ if(score>=2800)return ['A','DOMINANT'];
+ if(score>=1500)return ['B','IMPRESSIVE'];
+ if(score>=600)return ['C','OPERATIONAL'];
+ return ['D','SURVIVED'];
+}
+function showResults(cleared){
+ const [rank,rankName]=rankForRun();
+ const title=cleared?'SECTOR CLEARED':'RUN TERMINATED';
+ const modeName=gameMode==='campaign'?'CAMPAIGN':gameMode==='secret'?'SECRET BOSS':gameMode==='cyber'?'CYBER GRIND':'SANDBOX';
+ const detail=gameMode==='campaign'?`LAYER ${selectedLayer+1} / LEVEL ${selectedLevel}`:gameMode==='secret'?`LAYER ${selectedLayer+1} // HIDDEN ENCOUNTER`:`WAVE ${wave} REACHED`;
+ ui('box').className='results';
+ ui('box').innerHTML=`<div class="resultTop"><div><small style="color:#ff9a78;letter-spacing:3px">${modeName} // RESULTS</small><h1>${title}</h1><p style="color:#bcaeae;margin:8px 0 0">${detail}</p></div><div class="stamp">${rank}</div></div>
+ <div class="resultBody"><div class="resultStats"><h3>RUN SUMMARY</h3>
+ <div class="resultRow"><span>TOTAL SCORE</span><b>${score.toLocaleString()}</b></div>
+ <div class="resultRow"><span>WAVE</span><b>${wave}</b></div>
+ <div class="resultRow"><span>ENEMIES LEFT</span><b>${enemies.length}</b></div>
+ <div class="resultRow"><span>HEALTH</span><b>${Math.max(0,hp)}%</b></div>
+ <div class="resultRow"><span>ARMOR</span><b>${Math.max(0,armor)}%</b></div>
+ <div class="resultRow"><span>BEST COMBO</span><b>${combo}x</b></div>
+ </div><div class="resultGrade"><h3>PERFORMANCE</h3>
+ <div class="gradeLine"><span>RANK</span><b>${rank} · ${rankName}</b></div>
+ <div class="gradeLine"><span>SCORE CLASS</span><b>${score>=2800?'ELITE':score>=1000?'STRONG':'FIELD'}</b></div>
+ <div class="gradeLine"><span>COMBAT FLOW</span><b>${combo>=8?'HIGH':combo>=3?'STEADY':'BUILD IT'}</b></div>
+ <p style="color:#a99b9b;font-size:12px;line-height:1.5">Rank is based on score and combo in this prototype. More detailed accuracy and time grading can be added later.</p>
+ </div></div><div class="resultFoot"><button onclick="location.reload()">MAIN MENU</button>${cleared?'<button onclick="location.reload()">REPLAY LEVEL</button>':''}</div>`;
+}
+function campaignComplete(){
+ ui('bossHud').style.display='none';ui('center').textContent='';playing=false;renderer.setAnimationLoop(null);ui('overlay').style.display='grid';showResults(true);
+}
+
+function end(){
+ ui('bossHud').style.display='none';ui('center').textContent='';gameOver=true;playing=false;renderer.setAnimationLoop(null);ui('overlay').style.display='grid';showResults(false);
+}
+function selectMode(mode){
+ selectedGameMode=mode;
+ document.querySelectorAll('.mode').forEach(b=>b.classList.toggle('active',b.id===(mode==='cyber'?'cyber':mode==='sandbox'?'sandbox':'campaign')));
+ ui('menuStatus').innerHTML='<small>'+({campaign:'Campaign selected. Choose a layer and level, then start.',cyber:'Cyber Grind selected: endless escalating enemy waves.',sandbox:'Sandbox selected: free movement; press T on desktop to spawn a test enemy.'}[mode])+'</small>';
+}
+function openTutorial(){ui('tutorialOverlay').style.display='grid';}
+function closeTutorial(){ui('tutorialOverlay').style.display='none';}
+ui('tutorialBtn').onclick=openTutorial;
+ui('closeTutorial').onclick=closeTutorial;
+ui('tutorialOverlay').addEventListener('click',e=>{if(e.target===ui('tutorialOverlay'))closeTutorial();});
+ui('start').onclick=()=>launch(selectedGameMode);
+ui('campaign').onclick=()=>selectMode('campaign');
+ui('secret').onclick=()=>{selectedGameMode='secret';ui('menuStatus').innerHTML='<small>Secret encounter selected for the currently highlighted layer. Each layer has its own hidden boss.</small>';document.querySelectorAll('.mode').forEach(b=>b.classList.remove('active'));};
+ui('cyber').onclick=()=>selectMode('cyber');
+ui('sandbox').onclick=()=>selectMode('sandbox');
+ui('levels').addEventListener('click',e=>{const b=e.target.closest('[data-level]');if(!b)return;selectedLevel=Number(b.dataset.level);refreshLevels();});
+document.querySelectorAll('.layer').forEach(b=>b.addEventListener('click',()=>{selectedLayer=Number(b.dataset.layer);document.querySelectorAll('.layer').forEach(x=>x.classList.toggle('active',x===b));selectedLevel=1;refreshLevels();}));
+
+ui('vr').onclick=async()=>{try{if(!navigator.xr)throw Error('WebXR unavailable in this browser');if(!await navigator.xr.isSessionSupported('immersive-vr'))throw Error('Immersive VR not supported on this device');const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});await renderer.xr.setSession(s);launch(selectedGameMode);}catch(e){ui('box').insertAdjacentHTML('beforeend',`<p style="color:#ff9b8d">${e.message}</p>`)}};
+addEventListener('keydown',e=>{
+ if(e.key.toLowerCase()==='h'){openTutorial();return;}
+ keys[e.key.toLowerCase()]=true;
+ if(e.code==='Space'&&onGround){velocityY=8.5;onGround=false;dashReady=true;}
+ else if(e.code==='Space'&&slamActive&&!slamBounced){velocityY=12;slamActive=false;slamBounced=true;camera.position.y+=.15;}
+ if(e.key==='Shift'&&dashReady){dashUntil=performance.now()+260;dashReady=false;setTimeout(()=>dashReady=true,650);}
+ if(e.key.toLowerCase()==='c'&&!onGround&&!slamActive){slamActive=true;slamBounced=false;velocityY=-29;}
+ if(e.key.toLowerCase()==='v'&&!slamActive){slideUntil=performance.now()+520;}
+ if(e.key.toLowerCase()==='q'){weapon=1-weapon;hud()}
+ if(e.key.toLowerCase()==='r'&&gameOver)location.reload();
+});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+renderer.domElement.addEventListener('pointerdown',e=>{if(!playing)return;drag=true;lx=e.clientX;ly=e.clientY;if(e.button===0)fire();renderer.domElement.setPointerCapture(e.pointerId);});
+renderer.domElement.addEventListener('pointerup',()=>drag=false);
+renderer.domElement.addEventListener('pointermove',e=>{if(!drag||renderer.xr.isPresenting)return;yaw-=(e.clientX-lx)*.0035;pitch=Math.max(-1.2,Math.min(1.2,pitch-(e.clientY-ly)*.003));lx=e.clientX;ly=e.clientY;});
+
+function slamImpact(){
+ const player=renderer.xr.isPresenting?renderer.xr.getCamera(camera).position:camera.position;
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(.6,.12,8,48),mat(0xff7755,0xff321c));
+ ring.rotation.x=Math.PI/2;ring.position.set(player.x,.12,player.z);scene.add(ring);
+ effects.push({m:ring,life:.48,max:.48});
+ for(const e of [...enemies]){
+   const dist=Math.hypot(e.g.position.x-player.x,e.g.position.z-player.z);
+   if(dist<6.5){e.hp-=dist<2.5?4:2;e.g.position.y+=.5;
+     if(e.hp<=0){scene.remove(e.g);enemies.splice(enemies.indexOf(e),1);score+=150;combo++;lastKill=performance.now();armor=Math.min(100,armor+7);}
+   }
+ }
+ hud();
+}
+function fire(){if(!playing||performance.now()<nextShot)return;nextShot=performance.now()+(weapon?420:190);gun.position.z=-.75;setTimeout(()=>gun.position.z=-.65,70);
+const origin=new THREE.Vector3(),dir=new THREE.Vector3();camera.getWorldPosition(origin);camera.getWorldDirection(dir);
+if(renderer.xr.isPresenting){const xrCam=renderer.xr.getCamera(camera);xrCam.getWorldPosition(origin);xrCam.getWorldDirection(dir);}
+const ray=new THREE.Raycaster(origin,dir,0,38);let hits=ray.intersectObjects(enemies.flatMap(e=>e.g.children),true);let target=null;if(hits.length){target=enemies.find(e=>e.g===hits[0].object.parent||e.g.children.includes(hits[0].object));}
+const bolt=new THREE.Mesh(new THREE.SphereGeometry(.09,8,8),mat(weapon?0x8beaff:0xffb06e,weapon?0x168cff:0xff441c));bolt.position.copy(origin).addScaledVector(dir,.65);scene.add(bolt);shots.push({m:bolt,v:dir.clone().multiplyScalar(weapon?42:55),life:.5});
+if(target){
+ const closeRange=origin.distanceTo(target.g.position)<5.2;
+ target.hp-=weapon?2:1;target.hit=.12;target.g.scale.setScalar(.92);if(target.type==='boss')ui('bossHealth').style.width=Math.max(0,target.hp/target.max*100)+'%';
+ // Close-range hits siphon a little red energy back into the player's health.
+ if(closeRange){hp=Math.min(100,hp+3);window.siphonLabelUntil=performance.now()+900;ui('style').textContent='SIPHON +3';}
+ if(target.hp<=0){
+  const defeatedBoss=target.type==='boss';scene.remove(target.g);enemies.splice(enemies.indexOf(target),1);
+  if(performance.now()-lastKill<2600)combo++;else combo=1;
+  lastKill=performance.now();score+=100*combo+(target.heavy?200:0);
+  armor=Math.min(100,armor+(target.heavy?12:5));
+  if(closeRange){hp=Math.min(100,hp+8);window.siphonLabelUntil=performance.now()+900;ui('style').textContent='SIPHON +11';}
+  hud();if(defeatedBoss){ui('bossHud').style.display='none';campaignComplete();return;}
+ }
+}
+}
+addEventListener('mousedown',e=>{if(e.button===0&&playing&&renderer.xr.isPresenting)fire()});
+let prev=performance.now();
+function tick(){const now=performance.now(),dt=Math.min((now-prev)/1000,.04);prev=now;const xr=renderer.xr.isPresenting;
+if(!xr){
+ camera.rotation.order='YXZ';camera.rotation.set(pitch,yaw,0);
+ const f=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),r=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),m=new THREE.Vector3();
+ if(keys.w||keys.arrowup)m.add(f);if(keys.s||keys.arrowdown)m.sub(f);if(keys.d||keys.arrowright)m.add(r);if(keys.a||keys.arrowleft)m.sub(r);
+ const dashing=now<dashUntil,sliding=now<slideUntil;
+ if(m.lengthSq()){m.normalize().multiplyScalar((dashing?19:sliding?10:7)*dt);camera.position.add(m);}
+ else if(dashing){camera.position.addScaledVector(f,14*dt);}
+ // Air control is deliberately strong for momentum-based movement.
+ velocityY-=slamActive?4*dt:20*dt;camera.position.y+=velocityY*dt;
+ if(camera.position.y<1.7){
+   camera.position.y=1.7;
+   if(slamActive){slamActive=false;slamBounced=false;velocityY=0;slamImpact();}
+   else {velocityY=0;onGround=true;dashReady=true;}
+ }
+ // Wall-jump: press jump while touching the outer arena boundary.
+ const nearWall=Math.abs(camera.position.x)>17.25||Math.abs(camera.position.z)>17.25;
+ if(nearWall&&!onGround&&keys[' ']&&now>wallJumpLock){velocityY=8.8;camera.position.x=THREE.MathUtils.clamp(camera.position.x,-16.9,16.9);camera.position.z=THREE.MathUtils.clamp(camera.position.z,-16.9,16.9);wallJumpLock=now+450;dashReady=true;}
+ camera.position.x=THREE.MathUtils.clamp(camera.position.x,-18,18);camera.position.z=THREE.MathUtils.clamp(camera.position.z,-18,18);
+ if(keys.f)fire();
+}
+else {
+ const session=renderer.xr.getSession();
+ for(const src of session.inputSources){
+  if(!src.gamepad)continue;
+  const gp=src.gamepad,buttons=gp.buttons;
+  if(src.handedness==='left'){
+   const a=gp.axes;const sx=a.length>=4?a[2]:a[0],sy=a.length>=4?a[3]:a[1];
+   if(Math.abs(sx)>.12||Math.abs(sy)>.12){
+    const xrCam=renderer.xr.getCamera(camera);
+    const forward=new THREE.Vector3(0,0,-1).applyQuaternion(xrCam.quaternion);forward.y=0;forward.normalize();
+    const right=new THREE.Vector3(1,0,0).applyQuaternion(xrCam.quaternion);right.y=0;right.normalize();
+    camera.position.addScaledVector(forward,-sy*5*dt);camera.position.addScaledVector(right,sx*5*dt);
+   }
+   if(buttons[3]?.pressed&&dashReady){dashUntil=now+260;dashReady=false;setTimeout(()=>dashReady=true,650);}
+   if(buttons[4]?.pressed&&onGround){velocityY=8.5;onGround=false;dashReady=true;}
+   if(buttons[5]?.pressed&&!onGround&&!slamActive){slamActive=true;slamBounced=false;velocityY=-29;}
+  }
+  if(src.handedness==='right'){
+   if(buttons[0]?.pressed)fire();
+   if(buttons[1]?.pressed)slideUntil=now+120;
+   if(buttons[4]?.pressed&&!src._swapHeld){weapon=1-weapon;hud();src._swapHeld=true;}
+   if(!buttons[4]?.pressed)src._swapHeld=false;
+  }
+ }
+ // Apply vertical movement in VR too, using the same jump/slam physics.
+ velocityY-=slamActive?4*dt:20*dt;camera.position.y+=velocityY*dt;
+ if(camera.position.y<1.7){camera.position.y=1.7;if(slamActive){slamActive=false;slamBounced=false;velocityY=0;slamImpact();}else{velocityY=0;onGround=true;dashReady=true;}}
+}
+for(const e of enemies){
+ const p=e.g.position,player=renderer.xr.isPresenting?renderer.xr.getCamera(camera).position:camera.position;
+ const d=new THREE.Vector3(player.x-p.x,0,player.z-p.z),dist=d.length();
+ if(dist>.001)d.normalize();
+ if(e.type==='boss'){
+  const phase=e.hp/e.max;
+  const orbit=new THREE.Vector3(Math.sin(now*.0007)*4,0,Math.cos(now*.0007)*4);
+  const desired=new THREE.Vector3(player.x+orbit.x,1.6+Math.sin(now*.002)*.35,player.z+orbit.z);
+  p.lerp(desired,Math.min(1,dt*.65));
+  if(now>e.nextShot){
+   const count=phase<.5?7:5;
+   for(let k=0;k<count;k++){
+    const ang=k/count*Math.PI*2+now*.0005;
+    const dir=new THREE.Vector3(Math.cos(ang),.04,Math.sin(ang)).normalize();
+    const orb=new THREE.Mesh(new THREE.SphereGeometry(.17,9,8),mat(e.accent,e.accent));
+    orb.position.copy(p);orb.position.y+=.2;scene.add(orb);
+    hostileShots.push({m:orb,v:dir.multiplyScalar(phase<.5?10:8),life:4,damage:phase<.5?8:6});
+   }
+   e.nextShot=now+(phase<.5?1250:1750);
+  }
+  if(dist<2.1&&now-(e.lastHit||0)>950){e.lastHit=now;let dmg=18,absorbed=Math.min(armor,dmg);armor-=absorbed;hp-=dmg-absorbed;hud();if(hp<=0){end();return;}}
+  if(e.hit>0){e.hit-=dt;e.g.scale.setScalar(1.08);}else e.g.scale.setScalar(1);
+  e.g.rotation.y+=dt*.55;
+  continue;
+ }
+ if(e.type==='shooter'||e.type==='sentinel'){
+  if(dist>8)p.addScaledVector(d,e.speed*dt);
+  else if(dist<5)p.addScaledVector(d,-e.speed*.8*dt);
+  if(now>e.nextShot&&dist<19){
+   const start=p.clone();start.y+=.15;const aim=new THREE.Vector3(player.x-start.x,player.y-start.y,player.z-start.z).normalize();
+   const orb=new THREE.Mesh(new THREE.SphereGeometry(e.type==='sentinel'?.16:.12,8,8),mat(e.accent,e.accent));
+   orb.position.copy(start);scene.add(orb);hostileShots.push({m:orb,v:aim.multiplyScalar(e.type==='sentinel'?11:9),life:3,damage:e.type==='sentinel'?12:8});
+   e.nextShot=now+(e.type==='sentinel'?1450:1900)+Math.random()*500;
+  }
+ }else if(e.type==='runner'||e.type==='stalker'){
+  if(now>e.lungeAt&&dist<7&&dist>1.6){e.lungeDir.copy(d);e.lungeAt=now+(e.type==='runner'?1800:2400);}
+  if(now<e.lungeAt&&e.lungeDir.lengthSq()>.1&&dist<7)p.addScaledVector(e.lungeDir,(e.type==='runner'?7:5.5)*dt);
+  else if(dist>1.2)p.addScaledVector(d,e.speed*dt);
+ }else{
+  if(dist>1.25)p.addScaledVector(d,e.speed*dt);
+ }
+ if(e.type==='drone'){p.y=2.6+Math.sin(now*.002+e.g.id)*.45;}
+ e.g.lookAt(player.x,p.y,player.z);e.g.rotation.y+=Math.sin(now*.004)*.08;
+ if(e.g.children[0])e.g.children[0].rotation.y+=dt*1.5;
+ if(e.hit>0){e.hit-=dt;e.g.scale.setScalar(1.08);}else e.g.scale.setScalar(1);
+ if(dist<1.45&&now-(e.lastHit||0)>850){
+  e.lastHit=now;const damage=e.type==='brute'||e.type==='sentinel'?16:e.type==='stalker'?12:9;
+  let absorbed=Math.min(armor,damage);armor-=absorbed;hp-=damage-absorbed;hud();if(hp<=0){end();return;}
+ }
+}
+for(let i=hostileShots.length-1;i>=0;i--){
+ const s=hostileShots[i];s.m.position.addScaledVector(s.v,dt);s.life-=dt;
+ const player=renderer.xr.isPresenting?renderer.xr.getCamera(camera).position:camera.position;
+ if(s.m.position.distanceTo(player)<.65){
+  let absorbed=Math.min(armor,s.damage);armor-=absorbed;hp-=s.damage-absorbed;scene.remove(s.m);hostileShots.splice(i,1);hud();if(hp<=0){end();return;}
+ }else if(s.life<=0){scene.remove(s.m);hostileShots.splice(i,1);}
+}
+for(let i=shots.length-1;i>=0;i--){let s=shots[i];s.m.position.addScaledVector(s.v,dt);s.life-=dt;if(s.life<=0){scene.remove(s.m);shots.splice(i,1);}}
+for(let i=effects.length-1;i>=0;i--){const fx=effects[i];fx.life-=dt;const k=1-fx.life/fx.max;fx.m.scale.setScalar(1+k*9);fx.m.material.opacity=Math.max(0,fx.life/fx.max);fx.m.material.transparent=true;if(fx.life<=0){scene.remove(fx.m);effects.splice(i,1);}}
+if(gameMode!=='sandbox'&&enemies.length===0){
+ if(gameMode==='campaign'&&clearedWaves>=levelWaves){campaignComplete();return;}
+ clearedWaves++;wave++;hp=Math.min(100,hp+15);armor=Math.min(100,armor+8);
+ if(gameMode==='campaign'&&clearedWaves>=levelWaves){campaignComplete();return;}
+ waveStart();
+}
+if(gameMode==='sandbox'&&enemies.length===0){ui('wave').textContent='FREE';}
+
+if(combo&&now-lastKill>3300){combo=0;hud();}
+red.intensity=14+Math.sin(now*.004)*4;renderer.render(scene,camera);}
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+ui('fire').onclick=fire;
+</script></body></html>
